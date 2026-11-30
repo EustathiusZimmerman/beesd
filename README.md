@@ -27,8 +27,13 @@
  - [Zig](https://ziglang.org/) (tested with the version 0.17.1, I didn't test other versions but can say that you would need version 0.11.* minimum, likely newer)
  - [GNU GRUB](https://www.gnu.org/software/grub/) (optional) - Required for building the ISO image
  - [QEMU](https://www.qemu.org/) (runtime) - Required for running the kernel using `zig build run` (with GRUB as the bootloader) or `zig build run-raw`
- ### Instructions
- Run `zig build` in the project directory, run `zig build -l` to see more options
+
+### Instructions
+Run `zig build` in the project directory, run `zig build -l` to see more options
+
+To create a distribution archive, run `zig build dist`.
+This creates a `.tar.xz` archive by default; pass `-Ddist-format=zip` to create a `.zip` 
+instead (requires the `zip` command)
 
 ## Credits
  - [Zig Bare Bones](https://wiki.osdev.org/Zig_Bare_Bones) - The base of the kernel + tty.zig based off this article

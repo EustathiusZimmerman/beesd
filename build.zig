@@ -8,9 +8,22 @@ const Bootloader = enum {
 	limine,
 };
 
+const DistFormat = enum {
+	@"tar.xz",
+	zip,
+
+	fn extension(self: DistFormat) []const u8 {
+		return switch (self) {
+			.@"tar.xz" => ".tar.xz",
+			.zip => ".zip",
+		};
+	}
+};
+
 pub fn build(b: *std.Build) !void {
 	const optimize = b.standardOptimizeOption(.{});
 	const bootloader = b.option(Bootloader, "bootloader", "Bootloader to use for the ISO image") orelse .grub;
+	const dist_format = b.option(DistFormat, "dist-format", "Archive format for the dist step (default: tar.xz)") orelse .@"tar.xz";
 
 	const Target = std.Target.x86;
 	const target = b.resolveTargetQuery(.{
@@ -65,6 +78,17 @@ pub fn build(b: *std.Build) !void {
 	});
 	iso_step.dependOn(&install_iso.step);
 
+	const dist_name = b.fmt("{s}{s}", .{ std.fs.path.stem(iso_name), dist_format.extension() });
+	const dist_path = build_dist(b, iso_path, iso_name, dist_name, dist_format);
+
+	const install_dist = b.addInstallFileWithDir(dist_path, .prefix, dist_name);
+
+	const dist_step = b.step("dist", switch (dist_format) {
+		.@"tar.xz" => "Build a tar.xz archive containing the ISO and LICENSE",
+		.zip => "Build a zip archive containing the ISO and LICENSE",
+	});
+	dist_step.dependOn(&install_dist.step);
+
 	const kernel_path = kernel.getEmittedBin();
 	const qemu_raw_cmd = b.addSystemCommand(&[_][]const u8{
 		"qemu-system-x86_64",
@@ -104,6 +128,36 @@ pub fn build(b: *std.Build) !void {
 		.limine => "Run the ISO image with the Limine bootloader installed",
 	});
 	run_img_step.dependOn(&run_img_cmd.step);
+}
+
+fn build_dist(
+	b: *std.Build,
+	iso_path: std.Build.LazyPath,
+	iso_name: []const u8,
+	dist_name: []const u8,
+	format: DistFormat,
+) std.Build.LazyPath {
+	return switch (format) {
+		.@"tar.xz" => blk: {
+			const dist_root = b.addWriteFiles();
+			_ = dist_root.addCopyFile(iso_path, iso_name);
+			_ = dist_root.addCopyFile(b.path("LICENSE"), "LICENSE");
+
+			const tar = b.addSystemCommand(&.{ "tar", "-cJf" });
+			const archive_path = tar.addOutputFileArg(dist_name);
+			tar.addArg("-C");
+			tar.addDirectoryArg(dist_root.getDirectory());
+			tar.addArgs(&.{ iso_name, "LICENSE" });
+			break :blk archive_path;
+		},
+		.zip => blk: {
+			const zip = b.addSystemCommand(&.{ "zip", "-j", "-X" });
+			const archive_path = zip.addOutputFileArg(dist_name);
+			zip.addFileArg(iso_path);
+			zip.addFileArg(b.path("LICENSE"));
+			break :blk archive_path;
+		},
+	};
 }
 
 fn build_grub_iso(b: *std.Build, kernel: *std.Build.Step.Compile, iso_name: []const u8) std.Build.LazyPath {
