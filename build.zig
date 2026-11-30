@@ -3,6 +3,8 @@
 
 const std = @import("std");
 
+const version = "0.0.1";
+
 const Bootloader = enum {
 	grub,
 	limine,
@@ -61,8 +63,8 @@ pub fn build(b: *std.Build) !void {
 
 	var buf: [64] u8 = undefined;
 	const iso_name = switch (bootloader) {
-		.grub => try std.fmt.bufPrint(&buf, "beesd-{s}-{s}-grub.iso", .{@tagName(target.result.cpu.arch), git_hash}),
-		.limine => try std.fmt.bufPrint(&buf, "beesd-{s}-{s}-limine.iso", .{@tagName(target.result.cpu.arch), git_hash}),
+		.grub => try std.fmt.bufPrint(&buf, "beesd-{s}-{s}-{s}-{s}-grub.iso", .{@tagName(optimize), @tagName(target.result.cpu.arch), version, git_hash}),
+		.limine => try std.fmt.bufPrint(&buf, "beesd-{s}-{s}-{s}-{s}-limine.iso", .{@tagName(optimize), @tagName(target.result.cpu.arch), version, git_hash}),
 	};
 
 	const iso_path = switch (bootloader) {
@@ -142,19 +144,27 @@ fn build_dist(
 			const dist_root = b.addWriteFiles();
 			_ = dist_root.addCopyFile(iso_path, iso_name);
 			_ = dist_root.addCopyFile(b.path("LICENSE"), "LICENSE");
+			_ = dist_root.addCopyFile(b.path("CHANGELOG.md"), "CHANGELOG.md");
+			_ = dist_root.addCopyFile(b.path("README.md"), "README.md");
 
 			const tar = b.addSystemCommand(&.{ "tar", "-cJf" });
 			const archive_path = tar.addOutputFileArg(dist_name);
 			tar.addArg("-C");
 			tar.addDirectoryArg(dist_root.getDirectory());
-			tar.addArgs(&.{ iso_name, "LICENSE" });
+			tar.addArgs(&.{ iso_name, "LICENSE", "CHANGELOG.md", "README.md" });
 			break :blk archive_path;
 		},
 		.zip => blk: {
 			const zip = b.addSystemCommand(&.{ "zip", "-j", "-X" });
 			const archive_path = zip.addOutputFileArg(dist_name);
+
+			// Decided that I should clarify: for some reason that I'm too lazy to debug, 
+			// this only accepts files like this, this is not an error or code style violation,
+			// this is magic
 			zip.addFileArg(iso_path);
 			zip.addFileArg(b.path("LICENSE"));
+			zip.addFileArg(b.path("README.md"));
+			zip.addFileArg(b.path("CHANGELOG.md"));
 			break :blk archive_path;
 		},
 	};
